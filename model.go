@@ -119,7 +119,7 @@ func (t *table[T]) projection(s *schema.Schema, names []string, dst []int) bool 
 func (t *table[T]) scan(db *gorm.DB, rows *sql.Rows, target *schema.Schema) bool {
 	names, err := rows.Columns()
 	if err != nil {
-		db.AddError(err)
+		_ = db.AddError(err)
 		return true
 	}
 	var small [16]int
@@ -158,10 +158,10 @@ func (t *table[T]) scan(db *gorm.DB, rows *sql.Rows, target *schema.Schema) bool
 		return false
 	}
 	if err := rows.Err(); err != nil && err != db.Error {
-		db.AddError(err)
+		_ = db.AddError(err)
 	}
 	if db.RowsAffected == 0 && db.Statement.RaiseErrorOnNotFound && db.Error == nil {
-		db.AddError(gorm.ErrRecordNotFound)
+		_ = db.AddError(gorm.ErrRecordNotFound)
 	}
 	return true
 }
@@ -178,5 +178,5 @@ func (t *table[T]) scanRow(db *gorm.DB, rows *sql.Rows, dest *T, ids []int, args
 		args[i] = t.bind(dest, id)
 	}
 	db.RowsAffected++
-	db.AddError(rows.Scan(args...))
+	_ = db.AddError(rows.Scan(args...))
 }

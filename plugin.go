@@ -98,7 +98,7 @@ var resultIndex = func() int {
 	if !ok {
 		return -1
 	}
-	if len(f.Index) != 1 || f.Type.Kind() != reflect.Ptr {
+	if len(f.Index) != 1 || f.Type.Kind() != reflect.Pointer {
 		return -2
 	}
 	return f.Index[0]
@@ -166,10 +166,10 @@ func (p *registry) query(db *gorm.DB) {
 	}
 	rows, err := s.ConnPool.QueryContext(s.Context, s.SQL.String(), s.Vars...)
 	if err != nil {
-		db.AddError(err)
+		_ = db.AddError(err)
 		return
 	}
-	defer func() { db.AddError(rows.Close()) }()
+	defer func() { _ = db.AddError(rows.Close()) }()
 
 	// A false result guarantees Next and Scan have not been called.
 	if !table.scan(db, rows, target) {
