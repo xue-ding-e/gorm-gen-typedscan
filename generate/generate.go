@@ -192,11 +192,13 @@ func WriteFile(filename, pkg string, models ...any) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
 	_, writeErr := f.Write(data)
 	closeErr := f.Close()
 	if writeErr != nil || closeErr != nil {
-		return errors.Join(writeErr, closeErr)
+		return errors.Join(writeErr, closeErr, os.Remove(f.Name()))
 	}
-	return os.Rename(f.Name(), filename)
+	if err := os.Rename(f.Name(), filename); err != nil {
+		return errors.Join(err, os.Remove(f.Name()))
+	}
+	return nil
 }
