@@ -133,7 +133,14 @@ func (t *table[T]) scan(db *gorm.DB, rows *sql.Rows, target *schema.Schema) bool
 	}
 
 	db.RowsAffected = 0
-	args := make([]any, len(ids))
+	// Keep the common projection's argument list on the stack. The names and
+	// arguments live only for this cursor, including when the query is empty.
+	var local [16]any
+	args := local[:]
+	if len(ids) > len(local) {
+		args = make([]any, len(ids))
+	}
+	args = args[:len(ids)]
 	switch dest := db.Statement.Dest.(type) {
 	case *T:
 		if rows.Next() {
