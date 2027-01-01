@@ -25,8 +25,8 @@ github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZN
 github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
 github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
 github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
-github.com/xue-ding-e/gen v0.3.28-0.20261231023046-bea789e01e78 h1:v/gdmmIenUJE3SYDarfDRbjUpTbvLvi6aw0ooKU4KTE=
-github.com/xue-ding-e/gen v0.3.28-0.20261231023046-bea789e01e78/go.mod h1:YW/u2wnrXnnonqlrwb0bd60+plN334aI+RH+BswE2Io=
+github.com/xue-ding-e/gen v0.3.28-0.20270101181503-ca2166f66534 h1:QZpswdd3Nh1TSW7N+Z++bXbo3jTMrXn0uJG+vl29RDQ=
+github.com/xue-ding-e/gen v0.3.28-0.20270101181503-ca2166f66534/go.mod h1:YW/u2wnrXnnonqlrwb0bd60+plN334aI+RH+BswE2Io=
 github.com/xue-ding-e/gorm v1.31.3-0.20261230214445-555c82d9a1a6 h1:LMvMX7AKZkDnwL0hGlCuyFIHhii/tflB4H+dM9hmVuw=
 github.com/xue-ding-e/gorm v1.31.3-0.20261230214445-555c82d9a1a6/go.mod h1:XyQVbO2k6YkOis7C2437jSit3SsDK72s7n7rsSHd+Gs=
 golang.org/x/crypto v0.31.0 h1:ihbySMvVjLAeSH1IbfcRTkD/iNscyz8rGzjF/E5hV6U=

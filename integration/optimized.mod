@@ -33,5 +33,5 @@ require (
 
 replace github.com/xue-ding-e/gorm-gen-typedscan => ..
 
-replace gorm.io/gen => github.com/xue-ding-e/gen v0.3.28-0.20261231023046-bea789e01e78
+replace gorm.io/gen => github.com/xue-ding-e/gen v0.3.28-0.20270101181503-ca2166f66534
 replace gorm.io/gorm => github.com/xue-ding-e/gorm v1.31.3-0.20261230214445-555c82d9a1a6

@@ -170,6 +170,9 @@ go generate .
 projection, an ID lookup and an ordered page of up to 32 rows. Both APIs
 prepare the shape once and bind the cursor on each call. Check that
 `TestPostgresPrepared` passed, including the missing and soft-deleted rows.
+The alternate build also checks consecutive updates with the same primary
+key values as their predicates. It starts with a soft-deleted row, checks
+the next two row counts, reads both records and rolls back the transaction.
 An unset DSN skips the database tests.
 
 Compare `GenTyped` with `GORMTyped` to measure the two APIs on the same
