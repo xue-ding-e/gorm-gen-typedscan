@@ -134,7 +134,7 @@ connections on cleanup.
 cd integration
 go generate .
 go test -race -tags=postgres -v ./...
-go test -tags=postgres -run '^$' -bench BenchmarkPostgres -benchmem -count=7 .
+go test -tags=postgres -run '^$' -bench '^BenchmarkPostgres(Prepared)?$' -benchmem -benchtime=40x .
 ```
 
 Check that `TestPostgresEquivalent` actually ran. It compares SQL, ordered
@@ -143,3 +143,41 @@ cover result reporting and explicit primary/replica selection. The benchmark
 uses changing inputs and checks the typed scan count. Compare the four
 paths independently. The two baselines use GORM and Gen. The other two
 exercise each API with the same generated bindings.
+
+### Reproduce the prepared projection
+
+The optional [alternate module](./integration/optimized.mod) pins an
+independent Gen fork with `gen.NewReadQuery` and a corresponding GORM fork.
+These replacements apply only to the following commands. Importing the
+scanner does not change the application's GORM or Gen version.
+
+Run from `integration` with the same disposable database. Use a standalone
+module checkout or set `GOWORK=off`. Generate and compile with the **same**
+module file. Regenerate with the default configuration before returning to
+the upstream comparison.
+
+```sh
+go list -modfile=optimized.mod -m gorm.io/gen gorm.io/gorm
+go run -mod=readonly -modfile=optimized.mod ./cmd/generate
+go test -mod=readonly -modfile=optimized.mod -tags=postgres,optimized -run '^TestPostgres' -v -count=1 .
+go test -mod=readonly -modfile=optimized.mod -tags=postgres,optimized -run '^$' -bench '^BenchmarkPostgresPrepared$' -benchmem -benchtime=40x .
+go generate .
+```
+
+[The prepared comparison](./integration/prepared_test.go) uses a six-column
+projection, an ID lookup and an ordered page of up to 32 rows. Both APIs
+prepare the shape once and bind the cursor on each call. Check that
+`TestPostgresPrepared` passed, including the missing and soft-deleted rows.
+An unset DSN skips the database tests.
+
+Compare `GenTyped` with `GORMTyped` to measure the two APIs on the same
+scanner. Compare `Gen` with `GenTyped` to isolate the scanner on Gen.
+To compare the complete stacks, check the logged
+`reference TestPostgresPrepared` digests in both builds. They must match.
+Compare `BenchmarkPostgresPrepared` across builds using that same projection.
+The upstream build uses the generated DAO. The alternate build uses
+`gen.NewReadQuery` and runs **all four paths** on the pinned GORM fork.
+`BenchmarkPostgres` without the `Prepared` suffix reads the entire model.
+
+These short runs check setup and allocations. Measure repeated runs under
+controlled load before drawing timing conclusions.

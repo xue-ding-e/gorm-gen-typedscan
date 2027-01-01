@@ -4,7 +4,9 @@ package integration
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -172,21 +174,60 @@ func (f *fixture) workloads() []workload {
 	return all
 }
 
+// The last row is soft-deleted. Check the reference independently so an
+// error shared by all four implementations cannot silently pass the test.
+func checkReference(t *testing.T, name string, id uint, got result, err error) {
+	t.Helper()
+	if name == "take" {
+		if id >= 2048 {
+			if !errors.Is(err, gorm.ErrRecordNotFound) || got.one != nil {
+				t.Fatalf("id=%d expected no row, got %+v, %v", id, got.one, err)
+			}
+			return
+		}
+		must(t, err)
+		if got.one == nil || got.one.ID != id || got.one.Name != fmt.Sprintf("record %d", id) {
+			t.Fatalf("id=%d unexpected row %+v", id, got.one)
+		}
+		return
+	}
+	must(t, err)
+	want := min(32, max(0, 2047-int(id)))
+	if len(got.many) != want {
+		t.Fatalf("after %d: got %d rows, want %d", id, len(got.many), want)
+	}
+	for i, row := range got.many {
+		if row == nil || row.ID != id+uint(i)+1 {
+			t.Fatalf("after %d: unexpected row %d: %+v", id, i, row)
+		}
+	}
+}
+
 func TestPostgresEquivalent(t *testing.T) {
 	f := setup(t, true)
-	for _, w := range f.workloads() {
+	checkEquivalent(t, f, f.workloads())
+}
+
+func checkEquivalent(t *testing.T, f *fixture, workloads []workload) {
+	t.Helper()
+	// Compare the reference across separate builds without logging row data.
+	digest := sha256.New()
+	enc := json.NewEncoder(digest)
+	for _, w := range workloads {
 		t.Run(w.name, func(t *testing.T) {
 			for _, id := range []uint{1, 2, 3, 561, 2018, 2047, 2048, 2049} {
 				f.events = nil
 				var want result
 				var wantErr error
 				for i, v := range w.variants {
+					before := f.stats.Typed.Load()
 					got, err := v.call(id)
+					if (f.stats.Typed.Load()-before == 1) != strings.HasSuffix(v.name, "Typed") {
+						t.Fatalf("%s id=%d unexpected scanner path", v.name, id)
+					}
 					if i == 0 {
 						want, wantErr = got, err
-						if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-							t.Fatal(err)
-						}
+						checkReference(t, w.name, id, got, err)
 					}
 					if !errors.Is(err, wantErr) || !reflect.DeepEqual(got, want) {
 						t.Fatalf("%s id=%d result mismatch: %v", v.name, id, err)
@@ -195,9 +236,14 @@ func TestPostgresEquivalent(t *testing.T) {
 						t.Fatalf("SQL, parameters or row count changed: %#v", f.events)
 					}
 				}
+				for _, arg := range f.events[0].Args {
+					must(t, enc.Encode(fmt.Sprintf("%T", arg)))
+				}
+				must(t, enc.Encode([]any{w.name, id, f.events[0], want.one, want.many, fmt.Sprint(wantErr)}))
 			}
 		})
 	}
+	t.Logf("reference %s %x", t.Name(), digest.Sum(nil))
 	if n := f.stats.Typed.Load(); n != 32 || f.stats.Fallback.Load() != 0 {
 		t.Fatalf("unexpected scan counts: %d/%d", n, f.stats.Fallback.Load())
 	}
@@ -240,7 +286,12 @@ func TestPostgresRouting(t *testing.T) {
 
 func BenchmarkPostgres(b *testing.B) {
 	f := setup(b, false)
-	for _, w := range f.workloads() {
+	benchmarkWorkloads(b, f, f.workloads())
+}
+
+func benchmarkWorkloads(b *testing.B, f *fixture, workloads []workload) {
+	b.Helper()
+	for _, w := range workloads {
 		for _, v := range w.variants {
 			b.Run(w.name+"/"+v.name, func(b *testing.B) {
 				_, err := v.call(1)
@@ -256,8 +307,12 @@ func BenchmarkPostgres(b *testing.B) {
 					}
 				}
 				b.StopTimer()
-				if strings.HasSuffix(v.name, "Typed") && f.stats.Typed.Load()-before != uint64(b.N) {
-					b.Fatal("scanner did not run on every iteration")
+				var want uint64
+				if strings.HasSuffix(v.name, "Typed") {
+					want = uint64(b.N)
+				}
+				if f.stats.Typed.Load()-before != want || f.stats.Fallback.Load() != 0 {
+					b.Fatal("unexpected scan counts")
 				}
 			})
 		}
