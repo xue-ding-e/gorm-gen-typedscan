@@ -84,11 +84,11 @@ func (f *fixture) prepared() []workload {
 }
 
 func TestPostgresPrepared(t *testing.T) {
-	f := setup(t, true)
+	f := setupRows(t, true, testRows)
 	checkEquivalent(t, f, f.prepared())
 }
 
 func BenchmarkPostgresPrepared(b *testing.B) {
-	f := setup(b, false)
+	f := setupRows(b, false, benchRows)
 	benchmarkWorkloads(b, f, f.prepared())
 }

@@ -139,7 +139,9 @@ go test -tags=postgres -run '^$' -bench '^BenchmarkPostgres(Prepared)?$' -benchm
 
 Check that `TestPostgresEquivalent` actually ran. It compares SQL, ordered
 parameters, row counts, errors and every returned field. Additional tests
-cover result reporting and explicit primary/replica selection. The benchmark
+cover result reporting, primary/replica selection, switching physical tables
+and transaction rollback. Each equivalence test uses 67 rows. The isolation
+test needs three rows with a second table in the same session. The benchmark
 uses changing inputs and checks the typed scan count. Compare the four
 paths independently. The two baselines use GORM and Gen. The other two
 exercise each API with the same generated bindings.

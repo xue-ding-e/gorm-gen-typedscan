@@ -59,8 +59,15 @@ func must(tb testing.TB, err error) {
 	}
 }
 
+// Two complete pages, a partial page and a soft-deleted row suffice for
+// functional checks. Benchmarks keep a larger range of changing inputs.
+const (
+	testRows  = 67
+	benchRows = 2048
+)
+
 // Pin a connection so the session-local table cannot escape the fixture.
-func setup(tb testing.TB, record bool) *fixture {
+func setupRows(tb testing.TB, record bool, count int) *fixture {
 	tb.Helper()
 	dsn := os.Getenv("TYPEDSCAN_POSTGRES_DSN")
 	if dsn == "" {
@@ -104,7 +111,7 @@ func setup(tb testing.TB, record bool) *fixture {
 	table := stmt.Quote(stmt.Table)
 	must(tb, f.native.Exec("CREATE TEMPORARY TABLE "+table+" ("+strings.Join(columns, ",")+")").Error)
 	now := time.Date(2024, 7, 1, 1, 2, 3, 0, time.UTC)
-	rows := make([]model.Record, 2048)
+	rows := make([]model.Record, count)
 	for i := range rows {
 		v := fmt.Sprintf("record %d", i+1)
 		r := model.Record{ID: uint(i + 1), TenantID: i % 8, Name: v, Revision: int64(-i), Status: -3, Price: 2.125, StartsAt: now, Details: model.Details{Label: v, Limit: 42}}
@@ -118,7 +125,7 @@ func setup(tb testing.TB, record bool) *fixture {
 		rows[i] = r
 	}
 	must(tb, f.native.CreateInBatches(&rows, 128).Error)
-	must(tb, f.native.Delete(&model.Record{}, 2048).Error)
+	must(tb, f.native.Delete(&model.Record{}, count).Error)
 	must(tb, f.native.Exec("ANALYZE "+table).Error)
 	return f
 }
@@ -179,7 +186,7 @@ func (f *fixture) workloads() []workload {
 func checkReference(t *testing.T, name string, id uint, got result, err error) {
 	t.Helper()
 	if name == "take" {
-		if id >= 2048 {
+		if id >= testRows {
 			if !errors.Is(err, gorm.ErrRecordNotFound) || got.one != nil {
 				t.Fatalf("id=%d expected no row, got %+v, %v", id, got.one, err)
 			}
@@ -192,7 +199,7 @@ func checkReference(t *testing.T, name string, id uint, got result, err error) {
 		return
 	}
 	must(t, err)
-	want := min(32, max(0, 2047-int(id)))
+	want := min(32, max(0, testRows-1-int(id)))
 	if len(got.many) != want {
 		t.Fatalf("after %d: got %d rows, want %d", id, len(got.many), want)
 	}
@@ -204,7 +211,7 @@ func checkReference(t *testing.T, name string, id uint, got result, err error) {
 }
 
 func TestPostgresEquivalent(t *testing.T) {
-	f := setup(t, true)
+	f := setupRows(t, true, testRows)
 	checkEquivalent(t, f, f.workloads())
 }
 
@@ -215,7 +222,7 @@ func checkEquivalent(t *testing.T, f *fixture, workloads []workload) {
 	enc := json.NewEncoder(digest)
 	for _, w := range workloads {
 		t.Run(w.name, func(t *testing.T) {
-			for _, id := range []uint{1, 2, 3, 561, 2018, 2047, 2048, 2049} {
+			for _, id := range []uint{1, 2, 3, testRows - 33, testRows - 32, testRows - 1, testRows, testRows + 1} {
 				f.events = nil
 				var want result
 				var wantErr error
@@ -250,7 +257,7 @@ func checkEquivalent(t *testing.T, f *fixture, workloads []workload) {
 }
 
 func TestPostgresWithResult(t *testing.T) {
-	f := setup(t, false)
+	f := setupRows(t, false, 6)
 	info := gorm.WithResult()
 	got, err := gorm.G[model.Record](f.fast, info).Limit(5).Find(context.Background())
 	must(t, err)
@@ -260,7 +267,7 @@ func TestPostgresWithResult(t *testing.T) {
 }
 
 func TestPostgresRouting(t *testing.T) {
-	main, replica := setup(t, false), setup(t, false)
+	main, replica := setupRows(t, false, 2), setupRows(t, false, 2)
 	must(t, replica.native.Model(&model.Record{}).Where("id = ?", 1).Update("name", "replica").Error)
 	must(t, main.fast.Use(dbresolver.Register(dbresolver.Config{
 		Replicas: []gorm.Dialector{postgres.New(postgres.Config{Conn: replica.native.ConnPool})},
@@ -285,7 +292,7 @@ func TestPostgresRouting(t *testing.T) {
 }
 
 func BenchmarkPostgres(b *testing.B) {
-	f := setup(b, false)
+	f := setupRows(b, false, benchRows)
 	benchmarkWorkloads(b, f, f.workloads())
 }
 
